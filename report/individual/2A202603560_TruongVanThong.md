@@ -85,3 +85,81 @@ Mỗi ô ghi số lượt tới đích trên 5 seed tuning. Hai lưới dùng ch
 ## Ghi nhận hỗ trợ
 
 Dùng ChatGPT Codex để thiết lập môi trường, triển khai TODO 1–7 và bonus LiDAR, soạn hai dự đoán trước thí nghiệm, chạy phép thử bổ sung với đường A*, vẽ biểu đồ, trích số liệu, kiểm tra phép tính và soạn báo cáo. Các tài liệu sử dụng gồm README nhánh Robot, mẫu báo cáo và phần đọc thêm của bài lab. Số liệu được lấy từ tệp kết quả do chương trình sinh ra.
+
+# Nhánh phụ: AV
+
+Mô phỏng AI20K-AV-SIM của Nguyễn Mậu Dũng, MSSV `2A202603560`. Trễ actuator được thêm bằng hàng đợi `av_lab/delay.py` của bài lab. Số liệu AV lấy từ [results.json](../../src/av/results.json) và các CSV được dẫn ở từng mục.
+
+## 0. Dự đoán so với kết quả
+
+| TN | Dự đoán đã ghi trong `results.json` | Kết quả đo | Đánh giá | Giải thích |
+|---|---|---|---|---|
+| C | Dự đoán ít nhất hai trong ba bãi đỗ có đường hợp lệ và xe tới đích ở 1,5 m/s. Lưới làm phồng tạo khoảng hở và bo góc giúp hạ độ cong, nhưng góc gần ô đỗ có thể quá gắt nếu một đoạn thẳng quá ngắn. | 3/3 bãi có đường hợp lệ và xe tới đích. Độ cong cực đại lớn nhất trong ba đường là 0,334 1/m. | Đúng về số bãi thành công. | Cả ba đường đạt giới hạn 0,40 1/m sau khi rút gọn và bo góc. |
+| A | Trên đường trống, dự đoán Stanley ở tốc độ đặt 30 m/s và trễ 0,3 s có CTE RMS cao hơn pure pursuit tại cùng điều kiện. Stanley phản hồi từ sai số gần trục trước, còn pure pursuit nhìn xa hơn nên có thể bớt nhạy với lệnh lái đến muộn. | Ở 30 m/s và trễ 0,3 s, cả hai rời mặt đường. CTE RMS là 0,374 m với Stanley và 0,489 m với pure pursuit. Stanley đã rời đường từ trễ 0,2 s, khi pure pursuit vẫn hoàn thành. | Sai về thứ tự CTE RMS ở 0,3 s. | Stanley ở trễ 0,3 s chỉ đi được 41,3% đường, còn pure pursuit đi được 61,3%. CTE RMS được tính trên hai quỹ đạo dừng ở các điểm khác nhau. |
+| B | Dự đoán với tốc độ đặt 23 m/s và cùng bộ tham số chọn ở trễ 0,1 s, CTE RMS trung vị ở trễ 0,3 s cao hơn ở trễ 0 s. Xe đi thêm một đoạn trước khi lệnh lái và lệnh phanh có hiệu lực, đặc biệt khi bắt đầu đổi làn. | Cả hai mức trễ hoàn thành 4/4. CTE RMS trung vị lần lượt là 0,242 m ở trễ 0 s và 0,237 m ở trễ 0,3 s. | Sai về chiều thay đổi của CTE RMS trung vị. | Bộ điều khiển dùng phản hồi giảm biên độ và bù độ cong. CTE trung vị thay đổi ít, còn gia tốc ngang cực đại trung vị tăng từ 1,081 lên 1,722 m/s². |
+
+## 1. Động học và đỗ xe (TN C)
+
+Bán kính quay của trục sau tại góc lái cực đại là `R = L/tan(δ_max) = 2,8/tan(0,55) ≈ 4,567 m`. Độ cong tương ứng là `1/R ≈ 0,219 1/m`. Cung bo bán kính 3 m có độ cong lý tưởng `1/3 ≈ 0,333 1/m`, dưới ngưỡng kiểm hình học 0,40 1/m của bãi đỗ và cao hơn độ cong quay ổn định tính từ góc lái tối đa. Phép chạy bám đường ở tốc độ đặt 1,5 m/s kiểm tra khả năng xe tới đích khi dùng các waypoint đã bo.
+
+| Seed | Hợp lệ | Độ cong lớn nhất (1/m) | Độ dài (m) | Tới đích |
+|---|---|---:|---:|---|
+| `3512511489378376983` | Có | 0,333 | 36,314 | Có |
+| `11893740385402654700` | Có | 0,332 | 34,273 | Có |
+| `17569815514455498178` | Có | 0,334 | 33,058 | Có |
+
+Xe tới đích và tránh va chạm ở cả ba bãi trong 22,00–24,25 s. CTE cực đại khi bám các waypoint nằm trong khoảng 0,341–0,356 m, cho thấy quỹ đạo chạy có độ lệch so với đường đã lập. [Kết quả đỗ xe](../../src/av/results/parking.csv)
+
+## 2. Trễ actuator (TN A)
+
+Đường trống, seed tuning đầu tiên `6181816061942539057`. Mỗi ô ghi trạng thái hoàn thành và CTE RMS (m). Tốc độ trong bảng là tốc độ đặt. [Kết quả quét trễ](../../src/av/results/delay_sweep.csv)
+
+| Luật | Tốc độ đặt (m/s) | τ = 0 s | τ = 0,1 s | τ = 0,2 s | τ = 0,3 s |
+|---|---:|---|---|---|---|
+| Pure pursuit | 15 | Có · 0,015 | Có · 0,015 | Có · 0,015 | Rời đường · 0,379 |
+| Pure pursuit | 23 | Có · 0,023 | Có · 0,023 | Có · 0,023 | Rời đường · 0,443 |
+| Pure pursuit | 30 | Có · 0,028 | Có · 0,027 | Có · 0,027 | Rời đường · 0,489 |
+| Stanley | 15 | Có · 0,058 | Có · 0,058 | Có · 0,058 | Rời đường · 0,294 |
+| Stanley | 23 | Có · 0,083 | Có · 0,083 | Rời đường · 0,389 | Rời đường · 0,322 |
+| Stanley | 30 | Có · 0,097 | Có · 0,097 | Rời đường · 0,359 | Rời đường · 0,374 |
+
+- **Ngưỡng mất khả năng hoàn thành trên lưới đo.** Stanley rời đường từ `τ = 0,2 s` ở 23 và 30 m/s. Pure pursuit hoàn thành ở mức trễ đó tại cả ba tốc độ đặt rồi rời đường ở cả ba tốc độ tại `τ = 0,3 s`. Ở 15 m/s, hai luật rời đường lần đầu tại cùng mức 0,3 s.
+- **Cơ chế.** Ở tốc độ khoảng 23 m/s và trễ 0,2 s, xe đi khoảng `23 × 0,2 = 4,6 m` trong lúc chờ lệnh. Pure pursuit có khoảng nhìn trước `max(4, 0,5 × 23) = 11,5 m`, nên quãng đi trong thời gian trễ chiếm khoảng 40% khoảng nhìn trước. Stanley lấy CTE ở trục trước, cách tâm xe 1,4 m. Lệnh dựa vào sai số gần xe có thể đến muộn khi hướng xe đã đổi, dẫn đến hiệu chỉnh qua lại. Số liệu cho thấy Stanley mất khả năng hoàn thành ở mức trễ thấp hơn tại 23 và 30 m/s với các gain mặc định đã thử.
+- **Độ êm.** Dùng `jerk_max_settled` để giảm ảnh hưởng của pha khởi động trong giây đầu, khi hàng đợi trễ còn đang nhận lệnh đầu tiên. Ở 23 m/s và trễ 0,1 s, cả hai luật có `jerk_max = 36,15 m/s³`. Sau giây đầu, cực đại lần lượt là 1,177 m/s³ với pure pursuit và 1,302 m/s³ với Stanley. Cả hai hoàn thành ở điều kiện này.
+
+## 3. Controller cao tốc (TN B)
+
+Lưới tuning chọn `k_lat = 0,8` và `k_soft = 4,0` ở trễ 0,1 s, tốc độ đặt 23 m/s. Cả chín cặp đều hoàn thành 4/4 trên tuning. Cặp được chọn có CTE RMS trung vị thấp nhất là 0,237158 m, so với 0,237202 m của cặp `(0,8, 2,0)` ở cùng điều kiện. Lệnh dùng nguyên cặp đã chọn ở cả bốn mức trễ eval. [Kết quả tuning](../../src/av/results/tune.csv)
+
+| Chỉ số ở trễ 0 s trên 4 seed eval | Đo được | Ngưỡng | Đạt |
+|---|---:|---:|---|
+| Hoàn thành | 4/4 | 4/4 | Có |
+| CTE RMS trung vị (m) | 0,242 | ≤ 0,30 | Có |
+| `jerk_max_settled` trung vị (m/s³) | 6,115 | ≤ 8 | Có |
+| Gia tốc ngang cực đại trung vị (m/s²) | 1,081 | ≤ 3,0 | Có |
+| Thời gian hoàn thành trung vị (s) | 51,900 | — | — |
+
+| Trễ (s) | Hoàn thành | Tiến độ trung vị | CTE RMS trung vị (m) | `jerk_max_settled` trung vị (m/s³) | Gia tốc ngang cực đại trung vị (m/s²) |
+|---|---:|---:|---:|---:|---:|
+| 0,0 | 4/4 | 100% | 0,242 | 6,115 | 1,081 |
+| 0,1 | 4/4 | 100% | 0,238 | 6,118 | 1,151 |
+| 0,2 | 4/4 | 100% | 0,238 | 6,123 | 1,322 |
+| 0,3 | 4/4 | 100% | 0,237 | 6,275 | 1,722 |
+
+Với tốc độ đặt 23 m/s, trễ 0,3 s tương ứng khoảng 6,9 m nếu xe giữ đúng tốc độ đặt. Controller chuyển làn bằng đường quintic, bù độ cong và giảm biên độ phản hồi. Kết quả phù hợp với việc bộ điều khiển vẫn bám được quỹ đạo ở các mức trễ đã thử, trong khi tải ngang cực đại tăng. Chênh lệch CTE RMS trung vị giữa hai đầu dải trễ khoảng 0,005 m trên bốn seed, nên cần thêm kịch bản để kiểm tra chiều thay đổi đó. [Kết quả eval](../../src/av/results/eval.csv)
+
+## 4. Giới hạn
+
+1. AV-SIM dùng mô hình xe đạp động học ở 20 Hz. Các chỉ số đánh giá quỹ đạo trong mô phỏng, với lệnh lái và gia tốc bị giới hạn bởi bộ máy mô phỏng.
+2. Trễ được áp dưới dạng hàng đợi có độ dài cố định từ 0 đến 0,3 s, dùng chung cho lệnh lái và gia tốc. Độ trễ thay đổi theo thời gian cần một phép thử riêng.
+3. TN A dùng một hình học tuyến đường trống và ba tốc độ đặt. TN B dùng bốn seed eval với cùng loại tuyến và tình huống giao thông được kịch bản hóa. Xe khác không phản ứng với xe ego.
+
+Diffusion planner có thể đưa ra waypoint với độ cong và khoảng cách tới chướng ngại khác, làm thay đổi mức hiệu chỉnh mà controller cần thực hiện. Nếu thay đường tham chiếu trong TN A, ngưỡng trễ tại đó xe rời đường có thể dịch chuyển vì bài toán bám đường đã đổi. Lệnh vẫn đến muộn theo hàng đợi actuator, nên cần chạy lại phép quét ở cùng tốc độ và mức trễ để đo tác động. [Tài liệu thảo luận của lab](../../docs/READING.md#1-diffusion-planner-học-cả-quỹ-đạo-thay-vì-viết-luật)
+
+## 5. So sánh sai số bám đường của hai nhánh
+
+Ở AV TN A, trên đường trống với tốc độ đặt 23 m/s, Stanley có CTE RMS từ 0,083 m ở trễ 0,1 s đến 0,389 m ở trễ 0,2 s và rời mặt đường tại mức trễ thứ hai. Ở Robot TN B, tại `v_ref = 0,6 m/s` và `W = 1,2 m`, tăng `l_d` từ 0,4 lên 1,0 m làm CTE RMS trung vị tăng từ 0,029 lên 0,126 m trên 5 seed tuning, với 5/5 lượt tới đích ở cả hai mức. Khi giữ `l_d = 0,4 m`, thu hẹp hành lang từ 1,2 xuống 0,6 m giữ CTE RMS trung vị ở 0,029 m nhưng làm khoảng hở nhỏ nhất giảm từ 0,310 xuống 0,010 m. Trong AV, lệnh đến muộn làm thay đổi quỹ đạo bám. Trong Robot, điểm nhìn trước thay đổi mức cắt góc, còn bề rộng quyết định quỹ đạo lệch bao xa thì chạm tường. CTE của hai mô phỏng được tính theo các đường tham chiếu khác nhau. [Số liệu AV](../../src/av/results/delay_sweep.csv) · [Số liệu Robot](../../src/robot/results/phase.csv)
+
+## Ghi nhận hỗ trợ
+
+Dùng ChatGPT Codex để triển khai TODO 1–7, soạn dự đoán trước khi chạy, kiểm tra controller trên seed tuning, chạy thí nghiệm, đối chiếu kết quả và viết phần báo cáo AV. Tài liệu dùng gồm hướng dẫn nhánh AV, mẫu báo cáo AV và phần đọc thêm của bài lab.
