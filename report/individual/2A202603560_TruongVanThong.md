@@ -60,12 +60,28 @@ Seed tuning, `v_ref = 0,6 m/s`. Mỗi ô ghi số tới đích / số va chạm 
 
 Một diffusion planner có thể sinh waypoint với phân bố độ cong và khoảng hở khác, nên thứ hạng theo tỷ lệ tới đích hay thời gian trong TN A có thể thay đổi khi đưa đường đó vào cùng bộ điều khiển. Trong TN B, đường bám được cố định là tâm hành lang, nên kết quả của thiết lập hiện tại không phụ thuộc planner. Nếu dùng waypoint học được thay cho tâm hành lang, cần kiểm tra khoảng hở, độ cong và chạy lại vòng kín để đo ranh giới mới. [Tài liệu thảo luận của lab](../../docs/READING.md#1-diffusion-planner-học-cả-quỹ-đạo-thay-vì-viết-luật)
 
-## 5. Bonus · Bản đồ LiDAR tự dựng và lập lại kế hoạch
+## 5. Bonus
+
+### Bản đồ LiDAR tự dựng và lập lại kế hoạch
 
 Trên 5 seed tuning, với `l_d = 0,6 m` và `v_ref = 0,6 m/s`, robot tới đích **4/5**, **5/5**, **4/5**, **5/5** lần lượt ở mức nhiễu LiDAR **0**, **0,02**, **0,05** và **0,10 m**. Số lượt va chạm tương ứng là 1, 0, 1 và 0. Ở cùng điều kiện trong TN A, A* thô có bản đồ đạt 3/5, còn A* làm mượt, RRT* và RRT* làm mượt đều đạt 5/5. Bonus thay đổi cả nguồn bản đồ và việc lập lại kế hoạch định kỳ, nên bảng này mô tả hiệu năng của từng cấu hình đầy đủ. Bốn mức nhiễu trên năm seed cũng chưa đủ để suy ra một xu hướng theo độ nhiễu. [Số liệu quét nhiễu](../../src/robot/results/noise.csv)
 
 Ở seed `18022769661311007233` và nhiễu **0 m**, lượt chạy báo `collision` ở **10,90 s**, khoảng hở nhỏ nhất **−0,00289 m** sau **11 lần lập kế hoạch**. Một giả thuyết là pure pursuit cắt góc trên đường do A* tạo từ các điểm LiDAR tích lũy, khiến thân robot lấn mép vật cản dù đường qua các ô được đánh dấu trống. Có thể kiểm bằng cách ghi lại bản đồ làm phồng, đường A* và quỹ đạo thực ngay trước thời điểm chạm, rồi so khoảng hở của hai đường ở cùng đoạn cua.
 
+### Ranh giới khi bám đường A*
+
+Ở `v_ref = 0,6 m/s`, trên cùng 5 seed tuning và cùng lưới `W × l_d`, bám đường A* đạt **42/210** lượt tới đích, so với **141/210** khi bám tâm hành lang. Đường A* đạt 5/5 ở mọi bề rộng đã thử khi `l_d = 0,2 m`. Ở `l_d = 0,4 m`, tỷ lệ đến đích dao động từ 0/5 đến 4/5 theo bề rộng. Từ `l_d = 0,6 m` trở lên, mỗi cấu hình A* đạt 0/5. Khi bám tâm, mức lớn nhất đạt 5/5 tăng từ `0,4 m` ở `W = 0,6 m` đến `1,4 m` ở `W = 1,6 m`. [Số liệu so sánh](../../src/robot/results/phase.csv)
+
+Ở `W = 1,2 m` và `l_d = 0,4 m`, bám tâm đạt 5/5 với khoảng hở nhỏ nhất `0,310 m`. Bám A* đạt 1/5 và có khoảng hở nhỏ nhất `−0,006 m`, dù CTE RMS trung vị của hai cách bám đều khoảng `0,03 m`. Số đo này phù hợp với giả thuyết A* có thể chọn đường tham chiếu sát cạnh trong của góc cua để rút ngắn quãng đường, khiến robot còn ít khoảng hở khi cắt góc. CTE ở đây được đo theo đường tham chiếu tương ứng của từng cách bám.
+
+**Nhật ký chạy lại.** TN B chạy lần thứ hai bằng `phase --astar` để bổ sung 210 lượt tuning bám đường A* theo yêu cầu bonus. Lưới tuning bám tâm và kết quả eval của các cấu hình đã chọn vẫn trùng lần đầu. [Nhật ký thí nghiệm](../../src/robot/results/runs.csv)
+
+### Biểu đồ TN B
+
+![Hai lưới màu so sánh số lượt tới đích khi bám tâm hành lang và bám đường A*, theo bề rộng hành lang và khoảng nhìn trước](../../src/robot/figures/phase_comparison.png)
+
+Mỗi ô ghi số lượt tới đích trên 5 seed tuning. Hai lưới dùng chung thang màu và tốc độ tham chiếu 0,6 m/s. Để vẽ lại, cài `matplotlib` trong môi trường ảo và chạy `python figures/plot.py` từ `src/robot`. [Mã vẽ biểu đồ](../../src/robot/figures/plot.py)
+
 ## Ghi nhận hỗ trợ
 
-Dùng ChatGPT Codex để thiết lập môi trường, triển khai TODO 1–7 và bonus LiDAR, soạn hai dự đoán trước thí nghiệm, trích số liệu, kiểm tra phép tính và soạn báo cáo. Các tài liệu sử dụng gồm README nhánh Robot, mẫu báo cáo và phần đọc thêm của bài lab. Số liệu được lấy từ tệp kết quả do chương trình sinh ra.
+Dùng ChatGPT Codex để thiết lập môi trường, triển khai TODO 1–7 và bonus LiDAR, soạn hai dự đoán trước thí nghiệm, chạy phép thử bổ sung với đường A*, vẽ biểu đồ, trích số liệu, kiểm tra phép tính và soạn báo cáo. Các tài liệu sử dụng gồm README nhánh Robot, mẫu báo cáo và phần đọc thêm của bài lab. Số liệu được lấy từ tệp kết quả do chương trình sinh ra.
